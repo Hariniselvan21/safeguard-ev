@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SafeGuard EV</title><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="SafeGuard EV"><meta name="theme-color" content="#15191d">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%2300733b'/%3E%3Cpath d='M55 12L26 56h20l-5 32 31-47H51z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}body{margin:0;font:17px/1.45 Arial,Helvetica,sans-serif;color:#15191d;background:#fff}
+#top{background:#4a545c;color:#fff;padding:14px 18px 20px}.s0 #top{background:#00733b}.s1 #top{background:#ffc400;color:#15191d}.s2 #top{background:#c4161c}
+#bar{display:flex;justify-content:space-between;font-size:14px;gap:10px}h1{font-size:min(15vw,84px);line-height:1;margin:14px 0 6px}#act{font-size:20px;font-weight:bold;min-height:56px}
+#n{display:grid;grid-template-columns:1fr 1fr;gap:14px;border-top:1px solid;padding-top:14px;margin-top:10px}#n b{display:block;font-size:28px;line-height:1.1}#n span{font-size:14px;line-height:1.25;display:block}
+main{padding:4px 18px 40px;max-width:760px;margin:auto}h2{font-size:21px;margin:22px 0 6px}ol{margin:0;padding-left:22px}li{margin-bottom:4px}
+.f,.p{border-top:1px solid #cdd3d8;padding:11px 0}.f b,.p b{display:block}.t{float:right;font-size:13px;font-weight:bold;padding:3px 8px;border-radius:4px;background:#ffc400}.d{background:#c4161c;color:#fff}
+.p{display:flex;gap:12px;justify-content:space-between;align-items:center}.p a{flex:none}
+a.b,button{display:inline-block;font:bold 16px Arial;padding:13px 16px;border-radius:8px;border:2px solid #15191d;background:#fff;color:#15191d;text-decoration:none;min-height:48px}button.m{background:#15191d;color:#fff}
+.g{display:flex;justify-content:space-between;border-top:1px solid #dfe3e6;padding:7px 0;gap:10px}small{font-size:14px;color:#4d565e}
+#map{height:320px;border-radius:8px;margin-top:10px;display:none;z-index:0}.tab{display:flex;gap:10px;flex-wrap:wrap}.tab button[aria-pressed=true]{background:#15191d;color:#fff}.ac{display:flex;gap:8px;flex:none}.ac a.b,.ac button{padding:11px 12px}.nn{background:none;border:0;box-shadow:none;color:#fff;font:bold 14px Arial;padding:0}#gm{display:flex;flex-wrap:wrap;gap:10px}#rt{font-weight:bold;margin:8px 0}
+</style><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"></head><body>
+<div id="top"><div id="bar"><b>SafeGuard EV</b><span id="cn">Connecting...</span></div><h1 id="c">WAITING</h1><div id="act">Start the car in MATLAB.</div>
+<div id="n"><div><b id="m">-</b><span id="ml">you can still drive</span></div><div><b id="z">-</b><span id="zl">time to danger</span></div><div><b id="p">-</b><span>power allowed</span></div><div><b id="v">-</b><span>car speed</span></div></div></div>
+<main><h2>What to do now</h2><ol id="w"><li>Waiting for the car.</li></ol>
+<h2 id="ph">Help near you</h2><div class="tab"><button id="tc" aria-pressed="true">Charging stations</button><button id="tr" aria-pressed="false">Repair shops</button></div>
+<div id="map"></div><div id="rt"></div><div id="st"><p><button class="m" id="gps">Find near me with GPS</button></p></div>
+<p id="gm"><a class="b" target="_blank" rel="noopener" href="https://www.google.com/maps/search/EV+car+repair+near+me">EV repair in Google Maps</a> <button id="sh">Share my location</button></p>
+<h2 id="fh">Active faults</h2><div id="f"></div><h2>All 13 signals</h2><div id="all"></div>
+<p><small>Simulation data from MATLAB, not a real car. Drive time assumes 40 km/h, 150 Wh per km and a 21 kWh battery. Station data: OpenStreetMap contributors.</small></p></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+var TOPIC='safeguard-ev-c9a1bd9dcb';
+var NAME=['Motor current','Speed mismatch','Torque deviation','Sensor spikes','Motor temperature','Inverter temperature','DC arc','12 V supply','Regen current','Battery temperature','Battery heating rate','Battery charge','Pack voltage'],
+UNIT=['A','RPM','Nm','count','°C','°C','V/s','V','A','°C','°C/s','%','V'],UP=[1,1,1,1,1,1,1,0,1,1,1,0,0],WARN=[200,150,15,2,120,150,15,12,85,55,1.5,15,300],STOP=[250,null,50,null,150,150,15,10.5,null,60,1.5,5,280],
+TIP=['Accelerate gently.','Drive slowly, a speed sensor may be wrong.','Use the pedal gently.','Drive slowly, a sensor wire may be loose.','Slow down so the motor can cool.','','','Turn off AC, music and extra lights.','Use the brake pedal.','Slow down and do not fast charge.','','Go to a charger now.','Drive gently and charge soon.'];
+var $=function(i){return document.getElementById(i)},queue=[],hist=[],first=null,run=null,cmd=-1,left=null,lastMsg=0,places=null,kind='c',me=null,map=null,layer=null,line=null,saved={};
+function lev(k,x){if(k==12&&x>408)return 2;var w=WARN[k],d=STOP[k];if(d!==null&&(UP[k]?x>d:x<d))return 2;return(UP[k]?x>w:x<w)?1:0}
+function mins(s){return s<60?'under 1 min':s<5400?Math.floor(s/60)+' min':(s/3600).toFixed(1)+' h'}
+function eta(k){var d=STOP[k],n=hist.length;if(d===null||k==5||k==6||n<11)return null;var a=hist[n-11],b=hist[n-1],g=(b[5+k]-a[5+k])/(b[0]-a[0]),h=UP[k]?1:-1;if(g*h<=1e-4)return null;var e=(d-b[5+k])/g;return e>0&&e<7200?e:null}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e}
+function show(q){var c=q[1],x=q.slice(5),on=[],best=null,bk=0;hist.push(q);if(hist.length>40)hist.shift();
+for(var k=0;k<13;k++){var l=lev(k,x[k]);if(l)on.push([k,l]);var far=STOP[k]===null?0:(x[k]-first[5+k])/(STOP[k]-first[5+k]);if(l==1||(l==0&&far>.4)){var e=eta(k);if(e!==null&&(best===null||e<best)){best=e;bk=k}}}
+document.body.className='s'+c;$('c').textContent=['CONTINUE','DIVERT','STOP'][c];$('act').textContent=['Everything is normal. Drive as usual.','Power is reduced. Go to the nearest station below.','Slow down gently and stop in a safe place. Repair shops are below.'][c];
+var bat=Math.max(0,(x[11]-5)/100*21/6*3600);left=c==2?0:Math.min(bat,best===null?1e9:best);
+$('m').textContent=c==2?'0 min':mins(left);$('ml').textContent=c==2?'do not drive':'you can still drive, about '+Math.floor(left/3600*40)+' km'+(c==1&&best===null?', if nothing gets worse':'');
+$('z').textContent=c==2?'Now':best===null?'None seen':mins(best);$('zl').textContent=c==2?'danger reached':best===null?'time to danger':'until danger: '+NAME[bk].toLowerCase();$('p').textContent=Math.round(q[2])+' %';$('v').textContent=Math.round(q[4])+' km/h';
+var fire=q[3]==7||x[9]>60||x[10]>1.5||q[3]==11,a=c==2?['Turn on the hazard lights and move to the side.','Park and switch the car off. Do not restart it.',fire?'Get everyone out and stay far away. For smoke or fire, call 112.':'Wait in a safe place. Call a repair shop below, or roadside help.','Do not touch orange cables.']:c==1?on.map(function(o){return TIP[o[0]]}).filter(Boolean).concat(['Avoid highways and hard acceleration.','Go to the nearest station or EV service.']):['No action needed.'];
+$('w').replaceChildren.apply($('w'),a.map(function(s){return el('li','',s)}));$('fh').textContent=on.length?'Active faults: '+on.length:'No active faults';
+$('f').replaceChildren.apply($('f'),on.map(function(o){var k=o[0],e=eta(k),L=k==12&&x[k]>408?408:STOP[k]===null?WARN[k]:STOP[k],s=first[5+k],pc=Math.max(0,Math.min(100,Math.round((x[k]-s)/(L-s)*100))),r=el('div','f');r.append(el('span','t'+(o[1]==2?' d':''),o[1]==2?'DANGER':'WARNING'),el('b','',(k+1)+'. '+NAME[k]),x[k].toFixed(1)+' '+UNIT[k]+', '+pc+'% of the way to its '+(STOP[k]===null?'warning':'danger')+' limit'+(o[1]==1&&e!==null?'. Danger in '+mins(e):''));return r}));
+$('all').replaceChildren.apply($('all'),NAME.map(function(n,k){var r=el('div','g'),b=el('b','',x[k].toFixed(1)+' '+UNIT[k]);b.style.color=['#00733b','#8a6500','#c4161c'][lev(k,x[k])];r.append(el('span','',(k+1)+'. '+n),b);return r}));
+if(c!==cmd){if(cmd>=0&&c>cmd&&navigator.vibrate)navigator.vibrate(c==2?[400,200,400,200,400]:[300,150,300]);cmd=c;if(c)pick(c==2?'r':'c',true)}
+if(places)list()}
+function got(txt){var d;try{d=JSON.parse(txt)}catch(e){return}if(!d||!Array.isArray(d.p))return;lastMsg=Date.now();if(d.r!==run){run=d.r;queue=[];hist=[];first=d.p[0];cmd=-1}d.p.forEach(function(q){if(Array.isArray(q)&&q.length==18)queue.push(q.map(Number))})}
+setInterval(function(){if(queue.length)show(queue.shift());if(queue.length>45)queue.splice(0,queue.length-30)},200);
+var es=new EventSource('https://ntfy.sh/'+TOPIC+'/sse');es.onopen=function(){$('cn').textContent='Connected, waiting for car'};es.onerror=function(){$('cn').textContent='Reconnecting...'};es.onmessage=function(e){try{got(JSON.parse(e.data).message)}catch(x){}};
+setInterval(function(){if(lastMsg)$('cn').textContent=Date.now()-lastMsg<8000?'Live from MATLAB':'Car finished, last data shown'},1000);
+
+function pick(k,auto){kind=k;$('tc').setAttribute('aria-pressed',k=='c');$('tr').setAttribute('aria-pressed',k=='r');places=null;$('rt').textContent='';if(line){line.remove();line=null}
+if(me)load();else if(!auto)find();else if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(function(s){if(s.state=='granted')find()}).catch(function(){})}
+function note(t,q){var p=el('p','',t+' '),a=el('a','','Open Google Maps');a.target='_blank';a.rel='noopener';a.href='https://www.google.com/maps/search/'+(kind=='c'?'EV+charging+station':'EV+car+repair')+'+near+me';p.append(a);$('st').replaceChildren(p)}
+function find(){$('st').textContent='Getting your location...';if(!navigator.geolocation){note('This browser has no GPS access.');return}
+navigator.geolocation.getCurrentPosition(function(g){me=[g.coords.latitude,g.coords.longitude];load()},function(){note('Location is off. Allow location for this page and tap the button above again.')},{enableHighAccuracy:true,timeout:15000,maximumAge:60000})}
+function load(){var k=kind;if(saved[k]){places=saved[k];draw();return}$('st').textContent=k=='c'?'Searching charging stations within 15 km...':'Searching repair shops within 15 km...';
+var at='(around:15000,'+me[0]+','+me[1]+');',q='[out:json][timeout:20];('+(k=='c'?'nwr["amenity"="charging_station"]'+at:'nwr["shop"="car_repair"]'+at+'nwr["shop"="car"]["service:vehicle:car_repair"="yes"]'+at)+');out center 300;',S=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'],
+go=function(i){return fetch(S[i],{method:'POST',body:new URLSearchParams({data:q})}).then(function(r){if(!r.ok)throw 0;return r.json()}).catch(function(e){if(i+1<S.length)return go(i+1);throw e})};
+go(0).then(function(j){var a=me[0],o=me[1],R=Math.PI/180;saved[k]=j.elements.map(function(e){var y=e.lat||e.center&&e.center.lat,x=e.lon||e.center&&e.center.lon,t=e.tags||{},n=t.name||t.brand||t.operator||t.network,h=Math.pow(Math.sin((y-a)*R/2),2)+Math.cos(a*R)*Math.cos(y*R)*Math.pow(Math.sin((x-o)*R/2),2);
+return{y:y,x:x,n:n||(k=='c'?'Charging station':'Car repair shop'),tel:(t.phone||t['contact:phone']||t['contact:mobile']||'').split(';')[0].replace(/[^+\d]/g,''),ev:/yes/.test(t['service:vehicle:electric']||'')||/\b(ev|electric)\b/i.test(n||''),km:12742*Math.asin(Math.sqrt(h))}}).filter(function(p){return p.y&&p.x}).sort(function(p,q){return q.ev-p.ev||p.km-q.km}).slice(0,5);
+if(kind==k){places=saved[k];draw()}}).catch(function(){if(kind==k)note('The list did not load.')})}
+function draw(){list();if(!window.L)return;$('map').style.display='block';if(!map){map=L.map('map');L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);layer=L.layerGroup().addTo(map)}
+map.invalidateSize();layer.clearLayers();L.circleMarker(me,{radius:9,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(layer).bindTooltip('You');places.forEach(function(p,i){L.circleMarker([p.y,p.x],{radius:12,color:'#fff',weight:2,fillColor:kind=='c'?'#00733b':'#c4161c',fillOpacity:1}).addTo(layer).bindTooltip(String(i+1),{permanent:true,direction:'center',className:'nn'}).on('click',function(){route(i)})});
+map.fitBounds(L.latLngBounds([me].concat(places.map(function(p){return[p.y,p.x]}))).pad(.15));if(places.length)route(0)}
+function route(i){var p=places[i],k=kind;$('rt').textContent='Finding the route to '+p.n+'...';fetch('https://router.project-osrm.org/route/v1/driving/'+me[1]+','+me[0]+';'+p.x+','+p.y+'?overview=full&geometries=geojson').then(function(r){return r.json()}).then(function(j){if(kind!=k)return;var q=j.routes[0];p.road=q.distance/1000;p.sec=q.duration;if(line)line.remove();line=L.geoJSON(q.geometry,{style:{color:'#1a73e8',weight:6}}).addTo(map);map.fitBounds(line.getBounds().pad(.15));$('rt').textContent='Route to '+(i+1)+'. '+p.n+': '+p.road.toFixed(1)+' km, about '+Math.max(1,Math.round(p.sec/60))+' min';list()}).catch(function(){$('rt').textContent='Route not loaded. Tap Route to open it in Google Maps.'})}
+function list(){if(!places.length){note('Nothing is listed within 15 km.');return}
+var box=places.map(function(p,i){var road=p.road||p.km*1.3,s=p.sec||road/40*3600,r=el('div','p'),d=el('div'),ac=el('div','ac'),a=el('a','b','Route'),t='About '+road.toFixed(1)+' km, '+Math.max(1,Math.round(s/60))+' min';
+if(cmd==2)t+=kind=='r'?(p.ev?'. EV work listed':'. Ask if they repair EVs'):'. Do not drive there now';else if(left!==null&&cmd==1)t+=s<left?'. You can reach it':'. Too far, call for help';
+d.append(el('b','',(i+1)+'. '+p.n),t);if(p.tel){var c=el('a','b','Call');c.href='tel:'+p.tel;ac.append(c)}a.target='_blank';a.rel='noopener';a.href='https://www.google.com/maps/dir/?api=1&destination='+p.y+','+p.x;ac.append(a);r.append(d,ac);return r});
+if(cmd==2)box.unshift(el('p','','Your car must not be driven. Use this route for the tow truck or mechanic.'));$('st').replaceChildren.apply($('st'),box)}
+$('tc').onclick=function(){pick('c')};$('tr').onclick=function(){pick('r')};
+$('sh').onclick=function(){if(!me){find();$('rt').textContent='Finding your location first. Tap Share again.';return}var u='https://www.google.com/maps?q='+me[0]+','+me[1],m='My EV has stopped and needs help. My location: '+u;if(navigator.share)navigator.share({text:m}).catch(function(){});else navigator.clipboard.writeText(m).then(function(){$('rt').textContent='Location copied. Paste it in a message.'}).catch(function(){$('rt').textContent=m})};
+$('gps').onclick=find;
+</script></body></html>
